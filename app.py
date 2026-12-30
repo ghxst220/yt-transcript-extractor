@@ -1,3 +1,4 @@
+import os
 import re
 from pathlib import Path
 from typing import Optional
@@ -6,6 +7,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from youtube_transcript_api import YouTubeTranscriptApi
+from youtube_transcript_api.proxies import GenericProxyConfig, WebshareProxyConfig
 from youtube_transcript_api._errors import (
     CouldNotRetrieveTranscript,
     NoTranscriptFound,
@@ -38,6 +40,29 @@ def index():
     return FileResponse(STATIC_DIR / "index.html")
 
 
+def build_youtube_api() -> YouTubeTranscriptApi:
+    webshare_user = os.getenv("WEBSHARE_USERNAME")
+    webshare_pass = os.getenv("WEBSHARE_PASSWORD")
+    if webshare_user and webshare_pass:
+        return YouTubeTranscriptApi(
+            proxy_config=WebshareProxyConfig(
+                proxy_username=webshare_user,
+                proxy_password=webshare_pass,
+            )
+        )
+
+    proxy_url = os.getenv("PROXY_URL")
+    if proxy_url:
+        return YouTubeTranscriptApi(
+            proxy_config=GenericProxyConfig(
+                http_url=proxy_url,
+                https_url=proxy_url,
+            )
+        )
+
+    return YouTubeTranscriptApi()
+
+
 @app.get("/api/transcript")
 def get_transcript(
     url: str = Query(..., description="Link YouTube atau Video ID"),
@@ -50,7 +75,7 @@ def get_transcript(
             detail="Link YouTube tidak valid. Masukkan URL seperti https://www.youtube.com/watch?v=... atau https://youtu.be/...",
         )
 
-    api = YouTubeTranscriptApi()
+    api = build_youtube_api()
     try:
         transcript_list = api.list(video_id)
     except TranscriptsDisabled:
